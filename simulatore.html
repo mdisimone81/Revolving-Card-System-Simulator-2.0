@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simulatore Revolving - Convertito da ODS</title>
+  <style>
+    :root{--bg:#f3f4f6;--card:#ffffff;--text:#111827;--muted:#6b7280;--accent:#0ea5a4}
+    [data-theme="dark"]{--bg:#0b1020;--card:#0f1724;--text:#e6eef6;--muted:#9aa6b2}
+    body{font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:20px}
+    .container{max-width:980px;margin:0 auto}
+    .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 6px 20px rgba(2,6,23,0.08)}
+    h1{margin:0 0 12px;font-size:20px}
+    label{display:block;font-size:13px;margin-top:10px;color:var(--muted)}
+    input,select{width:100%;padding:8px;border-radius:8px;border:1px solid #d1d5db;margin-top:6px}
+    .row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+    .row-2{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+    button{padding:10px 14px;border-radius:8px;border:0;background:var(--accent);color:white;cursor:pointer}
+    table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
+    th,td{padding:8px;border-bottom:1px solid #e6eef6;text-align:right}
+    th{background:transparent;text-align:right;font-weight:600}
+    .muted{color:var(--muted);font-size:13px}
+    .flex{display:flex;gap:8px;align-items:center}
+    .right{text-align:right}
+    .small{font-size:12px;color:var(--muted)}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    .summary{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+    .pill{background:var(--card);padding:10px;border-radius:10px;box-shadow:inset 0 -1px 0 rgba(0,0,0,0.03)}
+    @media (max-width:800px){.row,.row-2{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="flex" style="justify-content:space-between">
+        <div>
+          <h1>Simulatore Revolving — convertito da "Simulatore__AGOS_5.0 b.ods"</h1>
+          <div class="small">Interfaccia e calcoli eseguiti nel browser — compatibile con tutti i moderni browser.</div>
+        </div>
+        <div class="flex">
+          <button id="themeBtn">Dark Mode</button>
+        </div>
+      </div>
+
+      <form id="form" onsubmit="return false;">
+        <div class="row">
+          <div>
+            <label>Fido BASE (€)</label>
+            <input id="fido" type="number" step="0.01" value="" inputmode="numeric" pattern="[0-9]*" />
+          </div>
+          <div>
+            <label>SALDO PRESENTE (€)</label>
+            <input id="saldo" type="number" step="0.01" value="" inputmode="numeric" pattern="[0-9]*" />
+          </div>
+          <div>
+            <label>Rata mensile (€)</label>
+            <input id="rata" type="number" step="0.01" value="" inputmode="numeric" pattern="[0-9]*" />
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:6px">
+          <div>
+            <label>TAN annuo (%)</label>
+            <input id="tan" type="number" step="0.0001" value="" inputmode="numeric" pattern="[0-9]*" />
+          </div>
+          <div>
+            <label>TEASER - TAN scontato (%)</label>
+            <input id="teaserRate" type="number" step="0.0001" value="" inputmode="numeric" pattern="[0-9]*" />
+          </div>
+          <div>
+            <label>Durata TEASER (mesi)</label>
+            <input id="teaserMonths" type="number" step="1" value="" inputmode="numeric" pattern="[0-9]*" />
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:6px">
+          <div>
+            <label>Gestione pratica (% sul fido, applicata all'erogazione)</label>
+            <input id="gestione" type="number" step="0.0001" value="" inputmode="numeric" pattern="[0-9]*" />
+          </div>
+          <div>
+            <label>Data iniziale</label>
+            <input id="startDate" type="text" placeholder="GG/MM/AAAA" pattern="\d{2}/\d{2}/\d{4}" inputmode="numeric" value="" maxlength="10" />
+          </div>
+          <div>
+            <label>Max rate (limite calcolo)</label>
+            <input id="maxMonths" type="number" value="360" inputmode="numeric" pattern="[0-9]*" />
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="calcBtn">Calcola</button>
+          <button id="resetBtn" type="button" style="background:#dc2626">AZZERA SIMULATORE</button>
+        </div>
+      </form>
+
+      <div class="summary" id="summary"></div>
+
+      <div id="tableWrap"></div>
+
+      <div class="small" style="margin-top:18px;font-weight:600">Disclaimer:</div>
+      <div class="small muted">Questo simulatore è uno strumento a scopo educativo pensato per offrire un supporto orientativo nella gestione finanziaria. I risultati forniti non garantiscono l'assoluta precisione dei calcoli e non sostituiscono una consulenza professionale qualificata.</div>
+    </div>
+  </div>
+
+<script>
+// Utility
+function format(n){return (Math.round((n+1e-12)*100)/100).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function addMonths(dateStr, months){
+  const [day, month, year] = dateStr.split('/').map(Number);
+  const d = new Date(year, month - 1, day);
+  const originalDay = d.getDate();
+  d.setMonth(d.getMonth() + months);
+  if (d.getDate() !== originalDay) {
+    d.setDate(0); // Adjust to the last day of the previous month if day overflowed
+  }
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
+
+// IRR (Newton) for monthly cashflows
+function irr(cashflows, guess=0.1){const maxIter=200, tol=1e-7; let x=guess; for(let i=0;i<maxIter;i++){let f=0, df=0; for(let t=0;t<cashflows.length;t++){f += cashflows[t]/Math.pow(1+x,t); df += -t*cashflows[t]/Math.pow(1+x,t+1);} if(Math.abs(f) < tol) return x; x = x - f/df; if(!isFinite(x)) break;} return null}
+
+function compute(){
+  const fidoBase = parseFloat(document.getElementById('fido').value) || 0; // Fido Base
+  let saldo = parseFloat(document.getElementById('saldo').value) || 0; // Saldo Presente (iniziale)
+  const rata = parseFloat(document.getElementById('rata').value) || 0;
+  const tan = parseFloat(document.getElementById('tan').value) || 0;
+  const teaserRate = parseFloat(document.getElementById('teaserRate').value);
+  const teaserMonths = parseInt(document.getElementById('teaserMonths').value)||0;
+  const gestionePerc = parseFloat(document.getElementById('gestione').value)||0;
+  let startDateInput = document.getElementById('startDate').value;
+  
+  // CALCOLO RICHIESTO: CREDITO DISPONIBILE PRESENTE
+  const creditoDisponibile = fidoBase - saldo;
+
+  const datePattern = /^\d{2}\/\d{2}\/\d{4}$/;
+  if (startDateInput && !datePattern.test(startDateInput)) {
+    alert('Formato data non valido. Usa il formato GG/MM/AAAA (es: 20/05/2025)');
+    return;
+  }
+  
+  const maxMonths = parseInt(document.getElementById('maxMonths').value)||360;
+
+  // upfront gestione fee (assumed percent of fido)
+  const gestioneFee = fidoBase * gestionePerc/100.0;
+  const netErogato = saldo - gestioneFee; // amount effectively received by client
+
+  const rows = [];
+  let month = 0; let totalInterest = 0; let totalPaid = 0;
+  let lastPaymentDate = '';
+
+  if (fidoBase > 0 && saldo > 0 && rata > 0 && tan > 0 && startDateInput) {
+    while(saldo > 0.001 && month < maxMonths){
+      const applicableTan = (month < teaserMonths) ? teaserRate : tan;
+      const monthlyRate = applicableTan/100.0/12.0;
+      const interest = saldo * monthlyRate;
+      let principalPayment = rata - interest;
+      if(principalPayment < 0){ // rata too low to cover interest
+        principalPayment = 0; // prevent negative principal
+      }
+      if(principalPayment > saldo) principalPayment = saldo; // final adjustment
+      const payment = principalPayment + interest;
+      const newSaldo = saldo - principalPayment;
+      totalInterest += interest;
+      totalPaid += payment;
+      const date = addMonths(startDateInput, month);
+      rows.push({month:month+1,date:date,saldo:saldo,payment:payment,interest:interest,principal:principalPayment,tan:applicableTan});
+      saldo = newSaldo;
+      month++;
+      lastPaymentDate = date; // Keep track of the last payment date
+    }
+  }
+
+  // totals
+  const numRate = rows.length;
+  const costoTotale = totalInterest + gestioneFee;
+  const creditoResiduo = fidoBase - saldo; // Usiamo fidoBase per il calcolo del credito residuo
+
+  // TAEG approximation: cashflows where borrower receives netErogato at t=0 and pays payments monthly
+  const cashflows = [];
+  cashflows.push(netErogato); // positive to borrower
+  for(let i=0;i<rows.length;i++) cashflows.push(-rows[i].payment);
+  // add final small zero if needed
+  let irrMonthly = irr(cashflows, 0.02);
+  let taeg = null;
+  if(irrMonthly !== null){ taeg = (Math.pow(1+irrMonthly,12)-1)*100; }
+
+  // render summary
+  const summary = document.getElementById('summary');
+  summary.innerHTML = '';
+  
+  // NUOVO CAMPO RICHIESTO: CREDITO DISPONIBILE PRESENTE
+  const s0 = document.createElement('div'); s0.className='pill'; s0.innerHTML = `<div class='small'>CREDITO DISPONIBILE PRESENTE (€)</div><div style='font-weight:700; color: ${creditoDisponibile >= 0 ? 'var(--accent)' : '#dc2626'}'>${format(creditoDisponibile)}</div>`;
+  
+  const s1 = document.createElement('div'); s1.className='pill'; s1.innerHTML = `<div class='small'>Numero rate calcolate</div><div style='font-weight:700'>${numRate}</div>`;
+  const s2 = document.createElement('div'); s2.className='pill'; s2.innerHTML = `<div class='small'>Interessi totali (€)</div><div style='font-weight:700'>${format(totalInterest)}</div>`;
+  const s3 = document.createElement('div'); s3.className='pill'; s3.innerHTML = `<div class='small'>Spese gestione (€)</div><div style='font-weight:700'>${format(gestioneFee)}</div>`;
+  const s4 = document.createElement('div'); s4.className='pill'; s4.innerHTML = `<div class='small'>Costo totale (€)</div><div style='font-weight:700'>${format(costoTotale)}</div>`;
+  const s5 = document.createElement('div'); s5.className='pill'; s5.innerHTML = `<div class='small'>TAEG stimato (%)</div><div style='font-weight:700'>${taeg? taeg.toFixed(4) : 'N/A'}</div>`;
+  const s6 = document.createElement('div'); s6.className='pill'; s6.innerHTML = `<div class='small'>Credito residuo (€)</div><div style='font-weight:700'>${format(creditoResiduo)}</div>`;
+  const s7 = document.createElement('div'); s7.className='pill'; s7.innerHTML = `<div class='small'>SCADENZA (Data di Fine Pagamento)</div><div style='font-weight:700'>${lastPaymentDate || 'N/A'}</div>`;
+
+  summary.appendChild(s0); // Aggiunto il nuovo campo
+  summary.appendChild(s1); summary.appendChild(s2); summary.appendChild(s3); summary.appendChild(s4); summary.appendChild(s5); summary.appendChild(s6); summary.appendChild(s7);
+
+  // render table
+  const tableWrap = document.getElementById('tableWrap');
+  let html = '<table><thead><tr><th>Rata</th><th>Data</th><th>Saldo iniziale (€)</th><th>Rata pagata (€)</th><th>Interessi (€)</th><th>Quota capitale (€)</th><th>TAN (%)</th></tr></thead><tbody>';
+  for(const r of rows){ html += `<tr><td>${r.month}</td><td style='text-align:center'>${r.date}</td><td>${format(r.saldo)}</td><td>${format(r.payment)}</td><td>${format(r.interest)}</td><td>${format(r.principal)}</td><td>${r.tan.toFixed(4)}</td></tr>` }
+  html += '</tbody></table>';
+  tableWrap.innerHTML = html;
+
+  // store last result for export
+  compute._last = {rows:rows, gestioneFee:gestioneFee, totals:{numRate:numRate,totalInterest:totalInterest,costoTotale:costoTotale,taeg:taeg,netErogato:netErogato,creditoDisponibile:creditoDisponibile}};
+  
+  setTimeout(() => {
+    const summaryElement = document.getElementById('summary');
+    if (summaryElement) {
+      summaryElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, 100);
+}
+
+// theme toggle
+(function(){ const btn=document.getElementById('themeBtn'); let dark=false; btn.addEventListener('click',()=>{ dark=!dark; document.documentElement.setAttribute('data-theme', dark?'dark':''); btn.textContent = dark? 'Light Mode':'Dark Mode'; });
+})();
+
+// wiring
+document.getElementById('calcBtn').addEventListener('click', compute);
+
+document.getElementById('resetBtn').addEventListener('click', ()=>{ 
+  document.getElementById('fido').value=''; 
+  document.getElementById('saldo').value=''; 
+  document.getElementById('rata').value=''; 
+  document.getElementById('tan').value=''; 
+  document.getElementById('teaserRate').value=''; 
+  document.getElementById('teaserMonths').value=''; 
+  document.getElementById('gestione').value=''; 
+  document.getElementById('startDate').value='';
+  document.getElementById('maxMonths').value='360';
+  document.getElementById('summary').innerHTML = '';
+  document.getElementById('tableWrap').innerHTML = '';
+});
+
+document.getElementById('form').addEventListener('keypress', function(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    compute();
+  }
+});
+
+// Date input formatting (GG/MM/AAAA with auto /)
+document.getElementById('startDate').addEventListener('input', function(e) {
+  let input = e.target.value.replace(/\D/g, ''); // Remove non-digits
+  let formattedInput = '';
+
+  if (input.length > 0) {
+    formattedInput += input.substring(0, 2);
+  }
+  if (input.length > 2) {
+    formattedInput += '/' + input.substring(2, 4);
+  }
+  if (input.length > 4) {
+    formattedInput += '/' + input.substring(4, 8);
+  }
+  e.target.value = formattedInput;
+});
+
+</script>
+</body>
+</html>
